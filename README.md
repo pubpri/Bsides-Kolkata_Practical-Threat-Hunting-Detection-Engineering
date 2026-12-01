@@ -1,4 +1,4 @@
-# ClickFix Threat Hunting & Detection Engineering Lab
+# Bsides Kolkata Practical Threat Hunting & Detection Engineering 
 
 A self-contained, hands-on lab for the workshop
 **"From Intel to Alert — Threat Intelligence-Augmented Detection Engineering & Threat Hunting: Detect, Hunt, Repeat"**.
@@ -45,16 +45,16 @@ contacted. No live malware is included or executed.
 **Windows** — open **PowerShell** and run:
 
 ```powershell
-git clone https://github.com/romit-on/clickfix-lab.git
-cd clickfix-lab
+git clone https://github.com/romit-on/Bsides-Kolkata_Practical-Threat-Hunting-Detection-Engineering.git
+cd Bsides-Kolkata_Practical-Threat-Hunting-Detection-Engineering
 powershell -ExecutionPolicy Bypass -File .\setup-lab.ps1
 ```
 
 **Linux / macOS** — open a terminal and run:
 
 ```bash
-git clone https://github.com/romit-on/clickfix-lab.git
-cd clickfix-lab
+git clone https://github.com/romit-on/Bsides-Kolkata_Practical-Threat-Hunting-Detection-Engineering.git
+cd Bsides-Kolkata_Practical-Threat-Hunting-Detection-Engineering
 bash setup-lab.sh
 ```
 
@@ -73,7 +73,6 @@ data view in Discover, and set the time range to **Last 7 days**.
 ```bash
 docker compose run --rm --build generator                                    # ClickFix core (rebuilds the index)
 docker compose run --rm --build generator python -u generate_sidecopy.py     # SideCopy/APT36 (appends)
-docker compose run --rm --build generator python -u generate_shadowcopy.py   # Shadow copy T1490 (appends)
 ```
 
 ---
