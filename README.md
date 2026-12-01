@@ -81,6 +81,19 @@ BIND_IP=0.0.0.0
 or bind to a single interface with `BIND_IP=192.168.1.10`. Login is still
 required (`elastic` + your `ELASTIC_PASSWORD`).
 
+**Already running the lab?** No reset needed — switch the binding live:
+
+```bash
+echo "BIND_IP=0.0.0.0" >> .env      # .env was created by the installer
+docker compose up -d es kibana       # recreates just those two containers
+```
+
+All datasets survive (they live in the `esdata` volume, not the containers);
+only the port mapping changes. To go back to localhost-only, remove the
+`BIND_IP` line from `.env` and run `docker compose up -d es kibana` again.
+If Docker briefly reports "ports are not available" during the switch, wait
+~15 seconds and re-run the same command.
+
 ---
 
 ## Reloading Datasets Individually
