@@ -25,6 +25,8 @@ $requiredFiles = @(
     "generator\Dockerfile",
     "generator\lab_common.py",
     "generator\generate.py",
+    "generator\generate_sidecopy.py",
+    "generator\generate_shadowcopy.py",
     "yara\Dockerfile",
     "yara\make_fixtures.py",
     "yara\rules\clickfix.yar"
@@ -249,6 +251,28 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 Write-Ok "Dataset loaded and Kibana data view created."
+
+# ---------------------------------------------------------------------------
+# 8b. Append the SideCopy / APT36 (Pakistani APT) dataset to the same index
+# ---------------------------------------------------------------------------
+Write-Step "Generating and loading the SideCopy/APT36 dataset..."
+docker compose run --rm --build generator python -u generate_sidecopy.py
+if ($LASTEXITCODE -ne 0) {
+    Write-Warn "SideCopy/APT36 dataset generator failed; the core ClickFix dataset is unaffected."
+} else {
+    Write-Ok "SideCopy/APT36 dataset appended to the lab index."
+}
+
+# ---------------------------------------------------------------------------
+# 8c. Append the shadow copy deletion (T1490) scenario pack
+# ---------------------------------------------------------------------------
+Write-Step "Generating and loading the shadow copy (T1490) scenario..."
+docker compose run --rm --build generator python -u generate_shadowcopy.py
+if ($LASTEXITCODE -ne 0) {
+    Write-Warn "Shadow copy scenario generator failed; earlier datasets are unaffected."
+} else {
+    Write-Ok "Shadow copy (T1490) scenario appended to the lab index."
+}
 
 # ---------------------------------------------------------------------------
 # 9. Build & Run the YARA Test Bench
