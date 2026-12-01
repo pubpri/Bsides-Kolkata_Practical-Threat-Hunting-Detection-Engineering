@@ -68,6 +68,21 @@ data view in Discover, and set the time range to **Last 7 days**.
 
 ---
 
+## Sharing the Lab on Your Network
+
+By default the stack binds to `127.0.0.1` (localhost only). To let other
+machines reach Kibana (e.g. students' laptops on the workshop Wi-Fi), add this
+line to `.env` before running the installer:
+
+```
+BIND_IP=0.0.0.0
+```
+
+or bind to a single interface with `BIND_IP=192.168.1.10`. Login is still
+required (`elastic` + your `ELASTIC_PASSWORD`).
+
+---
+
 ## Reloading Datasets Individually
 
 ```bash

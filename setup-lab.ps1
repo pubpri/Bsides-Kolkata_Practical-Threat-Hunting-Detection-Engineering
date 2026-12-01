@@ -197,6 +197,9 @@ if (-not (Test-Path ".env")) {
 ELASTIC_PASSWORD=ClickFixLab-Elastic-2026
 KIBANA_PASSWORD=ClickFixLab-Kibana-2026
 KIBANA_ENCRYPTION_KEY=clickfixlab-0123456789abcdef0123456789abcdef
+
+# Uncomment to share the lab on your network instead of localhost only:
+# BIND_IP=0.0.0.0
 "@ | Set-Content -Path ".env" -Encoding Ascii
     Write-Ok "Created default .env file."
 } else {
@@ -204,6 +207,16 @@ KIBANA_ENCRYPTION_KEY=clickfixlab-0123456789abcdef0123456789abcdef
 }
 
 $elasticPass = (Get-Content ".env" | Select-String "^ELASTIC_PASSWORD=").ToString().Split("=", 2)[1].Trim()
+
+# Interface the stack binds to: shell env > .env > localhost-only default
+$bindIp = $env:BIND_IP
+if (-not $bindIp) {
+    $bindLine = Get-Content ".env" | Select-String "^BIND_IP=" | Select-Object -First 1
+    if ($bindLine) { $bindIp = $bindLine.ToString().Split("=", 2)[1].Trim() }
+}
+if (-not $bindIp) { $bindIp = "127.0.0.1" }
+$probeHost = if ($bindIp -eq "0.0.0.0") { "127.0.0.1" } else { $bindIp }
+Write-Ok "Lab will listen on: $bindIp"
 
 # ---------------------------------------------------------------------------
 # 7. Start Elasticsearch & Kibana
@@ -215,12 +228,12 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 
-Write-Host "    Waiting for Kibana to become ready at http://localhost:5601 (this takes 1-3 minutes)..."
+Write-Host "    Waiting for Kibana to become ready at http://${probeHost}:5601 (this takes 1-3 minutes)..."
 $kibanaReady = $false
 $elapsed = 0
 while ($elapsed -lt 240) {
     try {
-        $resp = Invoke-WebRequest -Uri "http://localhost:5601/api/status" -UseBasicParsing -TimeoutSec 5 -ErrorAction SilentlyContinue
+        $resp = Invoke-WebRequest -Uri "http://${probeHost}:5601/api/status" -UseBasicParsing -TimeoutSec 5 -ErrorAction SilentlyContinue
         if ($resp.StatusCode -eq 200 -or $resp.StatusCode -eq 401) {
             $kibanaReady = $true
             break
@@ -291,7 +304,15 @@ if ($LASTEXITCODE -ne 0) {
 Write-Host "`n============================================================" -ForegroundColor Green
 Write-Host " ClickFix Threat Hunting Lab is READY!" -ForegroundColor Green
 Write-Host "============================================================" -ForegroundColor Green
-Write-Host " Kibana URL : http://localhost:5601"
+if ($bindIp -eq "127.0.0.1") {
+    Write-Host " Kibana URL : http://localhost:5601"
+} else {
+    $lanIp = (Get-NetIPConfiguration -ErrorAction SilentlyContinue |
+        Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq "Up" } |
+        Select-Object -First 1).IPv4Address.IPAddress
+    $kibanaUrl = if ($lanIp) { "http://${lanIp}:5601   (bound to $bindIp)" } else { "http://${bindIp}:5601" }
+    Write-Host " Kibana URL : $kibanaUrl"
+}
 Write-Host " Username   : elastic"
 Write-Host " Password   : $elasticPass"
 Write-Host " Data View  : ClickFix Lab (clickfix-lab) -> set time range to 'Last 7 days'"

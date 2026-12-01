@@ -156,12 +156,31 @@ if [ ! -f ".env" ]; then
 ELASTIC_PASSWORD=ClickFixLab-Elastic-2026
 KIBANA_PASSWORD=ClickFixLab-Kibana-2026
 KIBANA_ENCRYPTION_KEY=clickfixlab-0123456789abcdef0123456789abcdef
+
+# Uncomment to share the lab on your network instead of localhost only:
+# BIND_IP=0.0.0.0
 EOF
     ok "Created default .env file."
 else
     ok "Using existing .env file."
 fi
 elastic_pass=$(sed -n 's/^ELASTIC_PASSWORD=//p' .env | head -n 1)
+
+# Interface the stack binds to: shell env > .env > localhost-only default.
+# compose reads BIND_IP the same way, so 'docker compose up' follows it.
+bind_ip="${BIND_IP:-$(sed -n 's/^BIND_IP=//p' .env | head -n 1)}"
+[ -z "$bind_ip" ] && bind_ip="127.0.0.1"
+if [ "$bind_ip" = "0.0.0.0" ]; then
+    probe_host="127.0.0.1"
+else
+    probe_host="$bind_ip"
+fi
+ok "Lab will listen on: ${bind_ip}"
+
+# Best-effort local IP for the sharing banner
+lan_ip=""
+lan_ip=$(hostname -I 2>/dev/null | awk '{print $1}' || true)
+[ -z "$lan_ip" ] && lan_ip=$(ipconfig getifaddr en0 2>/dev/null || true)
 
 # Detect compose (plugin preferred, fallback to standalone)
 if docker compose version >/dev/null 2>&1; then
@@ -182,11 +201,11 @@ if ! $DC up -d es kibana; then
     exit 1
 fi
 
-echo "    Waiting for Kibana at http://localhost:5601 (this takes 1-3 minutes)..."
+echo "    Waiting for Kibana at http://${probe_host}:5601 (this takes 1-3 minutes)..."
 kibana_ready=0
 elapsed=0
 while [ "$elapsed" -lt 240 ]; do
-    code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 http://localhost:5601/api/status 2>/dev/null || true)
+    code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 "http://${probe_host}:5601/api/status" 2>/dev/null || true)
     if [ "$code" = "200" ] || [ "$code" = "401" ]; then
         kibana_ready=1
         break
@@ -245,9 +264,13 @@ fi
 # 10. Done!
 # ---------------------------------------------------------------------------
 printf '\n\033[1;32m============================================================\033[0m\n'
-printf '\033[1;32m ClickFix Threat Hunting Lab is READY!\033[0m\n'
+printf '\033[1;32m Threat Hunting Lab is READY!\033[0m\n'
 printf '\033[1;32m============================================================\033[0m\n'
-echo " Kibana URL : http://localhost:5601"
+if [ "$bind_ip" = "127.0.0.1" ]; then
+    echo " Kibana URL : http://localhost:5601"
+else
+    echo " Kibana URL : http://${lan_ip:-$bind_ip}:5601   (bound to ${bind_ip})"
+fi
 echo " Username   : elastic"
 echo " Password   : ${elastic_pass}"
 echo " Data View  : ClickFix Lab (clickfix-lab) -> set time range to 'Last 7 days'"
