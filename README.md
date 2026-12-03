@@ -67,8 +67,18 @@ the scenario packs, run the YARA test bench, and print your Kibana
 credentials at the end.
 
 After setup, open **http://localhost:5601**, log in as `elastic` with the
-password from your `.env` file, select the **ClickFix Lab (clickfix-lab)**
-data view in Discover, and set the time range to **Last 7 days**.
+password from your `.env` file, select the **BsidesLab** data view (index
+`bsideslab`) in Discover, and set the time range to **Last 7 days**. The
+threat-intel exercises use the **BsidesLab Intel** data view (`bsideslab-intel`).
+
+**Upgrading from the earlier `clickfix-lab` version?** The index, data view
+and Compose project were renamed to `bsideslab`. Remove the old stack once
+before running the installer (this deletes only the old lab's data):
+
+```
+docker compose -p clickfix-lab down -v
+docker rm -f cf-es cf-kibana
+```
 
 ---
 
