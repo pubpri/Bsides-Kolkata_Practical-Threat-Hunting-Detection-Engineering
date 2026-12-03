@@ -27,6 +27,7 @@ $requiredFiles = @(
     "generator\generate.py",
     "generator\generate_sidecopy.py",
     "generator\generate_shadowcopy.py",
+    "generator\generate_artex.py",
     "yara\Dockerfile",
     "yara\make_fixtures.py",
     "yara\rules\clickfix.yar"
@@ -288,6 +289,17 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 # ---------------------------------------------------------------------------
+# 8d. Append the ARTEX (agentic AI framework) scenario pack
+# ---------------------------------------------------------------------------
+Write-Step "Generating and loading the ARTEX scenario..."
+docker compose run --rm --build generator python -u generate_artex.py
+if ($LASTEXITCODE -ne 0) {
+    Write-Warn "ARTEX scenario generator failed; earlier datasets are unaffected."
+} else {
+    Write-Ok "ARTEX scenario appended to the lab index."
+}
+
+# ---------------------------------------------------------------------------
 # 9. Build & Run the YARA Test Bench
 # ---------------------------------------------------------------------------
 Write-Step "Running the YARA test bench (expecting 3 matches)..."
@@ -315,7 +327,7 @@ if ($bindIp -eq "127.0.0.1") {
 }
 Write-Host " Username   : elastic"
 Write-Host " Password   : $elasticPass"
-Write-Host " Data View  : ClickFix Lab (clickfix-lab) -> set time range to 'Last 7 days'"
+Write-Host " Data View  : BsidesLab (index bsideslab) -> set time range to 'Last 7 days'"
 Write-Host "------------------------------------------------------------"
 Write-Host " Stop lab (keeps data)  : docker compose stop"
 Write-Host " Wipe lab (fresh reset) : docker compose down -v"

@@ -27,6 +27,7 @@ required=(
     "generator/generate.py"
     "generator/generate_sidecopy.py"
     "generator/generate_shadowcopy.py"
+    "generator/generate_artex.py"
     "yara/Dockerfile"
     "yara/make_fixtures.py"
     "yara/rules/clickfix.yar"
@@ -251,6 +252,16 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# 8d. Append the ARTEX (agentic AI framework) scenario pack
+# ---------------------------------------------------------------------------
+step "Generating and loading the ARTEX scenario..."
+if $DC run --rm --build generator python -u generate_artex.py; then
+    ok "ARTEX scenario appended to the lab index."
+else
+    warn "ARTEX scenario generator failed; earlier datasets are unaffected."
+fi
+
+# ---------------------------------------------------------------------------
 # 9. Build & Run the YARA Test Bench
 # ---------------------------------------------------------------------------
 step "Running the YARA test bench (expecting 3 matches)..."
@@ -273,7 +284,7 @@ else
 fi
 echo " Username   : elastic"
 echo " Password   : ${elastic_pass}"
-echo " Data View  : ClickFix Lab (clickfix-lab) -> set time range to 'Last 7 days'"
+echo " Data View  : BsidesLab (index bsideslab) -> set time range to 'Last 7 days'"
 echo "------------------------------------------------------------"
 echo " Stop lab (keeps data)  : $DC stop"
 echo " Wipe lab (fresh reset) : $DC down -v"
