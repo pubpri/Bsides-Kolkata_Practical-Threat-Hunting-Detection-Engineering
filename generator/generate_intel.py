@@ -25,7 +25,7 @@ from datetime import timedelta
 from lab_common import *  # noqa: F401,F403
 from generate import http
 from generate_sidecopy import (SIDE_DOM, SIDE_IP, AK_C2_IP, AK_C2_HOST, CR_C2_IP, M5, HTA1, HTA2, HTA3)
-from generate_artex import OPS_HOST, SPRAY_IP, KR_PROXIES
+from generate_artex import OPS_HOST, SPRAY_IP, KR_PROXIES, BA_C2, BA_FILES
 
 INTEL = INDEX + "-intel"
 
@@ -50,6 +50,8 @@ FEEDS = {
                  "reference": "Pakistani APTs Escalate Attacks on Indian Gov. (24 Apr 2024)"},
     "artex": {"name": "ARTEX MMD-0072-2026 / ThreatDefence", "provider": "MalwareMustDie; ThreatDefence",
               "reference": "https://blog.malwaremustdie.org/2026/11/mmd-072-2026-artex-detection-signature.html"},
+    "vaporpanda": {"name": "CrowdStrike VAPOR PANDA / BLOODALCHEMY Oct-2026", "provider": "CrowdStrike",
+                   "reference": "https://www.crowdstrike.com/en-us/blog/vapor-panda-uses-artex-to-scale-global-campaign/"},
 }
 
 
@@ -120,6 +122,15 @@ def build():
         ind("artex", "ipv4-addr", ip, "Medium", "ARTEX-associated infrastructure (hosting, may be reassigned)")
     ind("artex", "domain-name", "artex.lol", "Medium", "ARTEX console / staging domain family")
     ind("artex", "domain-name", "xcai.pro", "Medium", "LLM API reseller used by ARTEX operators")
+
+    # VAPOR PANDA follow-through after ARTEX access - BLOODALCHEMY (CrowdStrike)
+    for dom, ip in BA_C2:
+        ind("vaporpanda", "domain-name", dom, "High", "BLOODALCHEMY C2 domain", tags=("scenario:artex",),
+            mitre=["T1071.001"])
+        ind("vaporpanda", "ipv4-addr", ip, "High", f"BLOODALCHEMY C2 ({dom})", tags=("scenario:artex",))
+    for name, digest, _ in BA_FILES:
+        ind("vaporpanda", "file", digest, "High", f"BLOODALCHEMY {name} (SHA-256)", tags=("scenario:artex",),
+            mitre=["T1574.002"])
 
 
 def main():

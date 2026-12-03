@@ -19,6 +19,7 @@ from a YARA hit straight to the process that wrote the file.
                         AllaKore bundle (exact-MD5 + structural rules)
   APT36      WS-GOV-02  XLAM maldoc, OLE objects, Crimson RAT
   ARTEX      SRV-WEB-01 web shell, artx5v staging files
+             SRV-SQL-01 BLOODALCHEMY set (published SHA-256s) + implant in memory
   FPs        SRV-WEB-01 legitimate PHP files hit by the HUNT_ rule
 
 Nothing is scanned here; only result documents are generated.
@@ -30,7 +31,7 @@ from datetime import timedelta
 from lab_common import *  # noqa: F401,F403
 from generate import http
 from generate_sidecopy import load_append, GOV1, GOV2, M5
-from generate_artex import WEB, WEBROOT, UPLOADS, SHELL, STAGE_DIR, INTENT
+from generate_artex import WEB, WEBROOT, UPLOADS, SHELL, STAGE_DIR, INTENT, BA_DIR, BA_FILES
 
 OBSERVER = {"name": "velociraptor-ir01", "type": "edr", "vendor": "Velocidex", "product": "Velociraptor"}
 ARTIFACT = "Windows.Detection.Yara.Glob"
@@ -47,6 +48,8 @@ RULEMETA = {
     "ARTEX_WebShell_Markers": ("artex.yar", "Web shell or dropped file carrying ARTEX agent markers", "detection", 99),
     "ARTEX_Probe_Artifacts": ("artex.yar", "ARTEX write/control probe markers left in staging folders and test files", "detection", 73),
     "HUNT_PHP_Request_Parameter_Handler": ("artex.yar", "HUNTING rule: PHP file that reads request parameters (expect legitimate hits)", "hunt", 21),
+    "BLOODALCHEMY_Known_Files_VaporPanda": ("artex.yar", "BLOODALCHEMY side-loading set (renamed GameHook svchost.exe, loader DLL, encrypted config) - exact SHA-256", "detection", 99),
+    "BLOODALCHEMY_Implant_Project_Path": ("artex.yar", "Internal project path of the decrypted BLOODALCHEMY implant (process memory)", "detection", 99),
 }
 SCEN = {"clickfix.yar": "clickfix", "sidecopy.yar": "sidecopy", "artex.yar": "artex"}
 GLOBS = {"windows": [r"C:\Users\*\Downloads\**", r"C:\Users\*\AppData\Local\**\Cache*\**",
@@ -66,10 +69,15 @@ def host_doc(h):
                    "name": "Windows Server 2022" if h.get("server") else "Windows 11 Enterprise"}}
 
 
-def hit(t, h, scan_id, path, size, rule, strings, md5=None, extra_tags=()):
+def hit(t, h, scan_id, path, size, rule, strings, md5=None, sha256=None, scope="file"):
+    """Published samples carry only their published hash (md5 or sha256); lab-only
+    files get deterministic made-up hashes; memory hits carry no file hash."""
     ruleset, desc, rtype, sev = RULEMETA[rule]
     name = path.rsplit("\\", 1)[-1]
-    md5 = md5 or md5_of(f"{SEED}:{h['name']}:{path}")
+    if scope == "file" and not md5 and not sha256:
+        md5 = md5_of(f"{SEED}:{h['name']}:{path}")
+        sha256 = sha(f"{SEED}:{md5}")
+    hashes = {k: v for k, v in (("md5", md5), ("sha256", sha256)) if v}
     e = {"event": {"kind": "alert", "module": "yara", "dataset": "yara.scan",
                    "category": ["malware", "file"], "type": ["info"], "action": "yara-match",
                    "severity": sev, "outcome": "success"},
@@ -78,12 +86,17 @@ def hit(t, h, scan_id, path, size, rule, strings, md5=None, extra_tags=()):
          "rule": {"name": rule, "ruleset": ruleset, "description": desc, "category": rtype,
                   "author": "BsidesLab workshop"},
          "file": {"path": path, "name": name, "directory": path.rsplit("\\", 1)[0],
-                  "extension": name.rsplit(".", 1)[-1].lower() if "." in name else "", "size": size,
-                  "hash": {"md5": md5, "sha256": sha(f"{SEED}:{md5}")}},
-         "yara": {"scan_id": scan_id, "artifact": ARTIFACT, "scope": "file",
+                  "extension": name.rsplit(".", 1)[-1].lower() if "." in name else ""},
+         "yara": {"scan_id": scan_id, "artifact": ARTIFACT if scope == "file" else "Windows.Detection.Yara.Process",
+                  "scope": scope,
                   "matched_strings": list(strings), "match_type": "hash" if not strings else "strings"},
-         "tags": [f"scenario:{SCEN[ruleset]}", "triage-sweep", f"rule-type:{rtype}", *extra_tags],
-         "message": f"YARA {rule} ({ruleset}) matched {path} on {h['name']}"}
+         "tags": [f"scenario:{SCEN[ruleset]}", "triage-sweep", f"rule-type:{rtype}"],
+         "message": f"YARA {rule} ({ruleset}) matched {'memory of ' if scope != 'file' else ''}{path} on {h['name']}"}
+    if scope == "file":
+        e["file"]["size"] = size
+        e["file"]["hash"] = hashes
+    else:
+        e["process"] = {"name": name, "executable": path}
     emit(t, e, "attack" if rtype == "detection" else "false_positive")
 
 
@@ -106,8 +119,11 @@ def sweep(start, hosts_hits, rulesets, globs):
         scan_id = f"F.{rnd.getrandbits(40):010X}.H"
         files = rnd.randint(18000, 64000) if not h.get("server") else rnd.randint(9000, 22000)
         tt = t + timedelta(minutes=rnd.randint(3, 9))
-        for (path, size, rule, strings, md5) in hits:
-            hit(tt, h, scan_id, path, size, rule, strings, md5)
+        for item in hits:
+            path, size, rule, strings, md5 = item[:5]
+            sha256 = item[5] if len(item) > 5 else None
+            scope = item[6] if len(item) > 6 else "file"
+            hit(tt, h, scan_id, path, size, rule, strings, md5, sha256, scope)
             tt += timedelta(seconds=rnd.randint(4, 40))
         summary(tt + timedelta(seconds=20), h, scan_id, files, len(hits), rulesets, globs)
         t += timedelta(minutes=rnd.randint(2, 6))
@@ -166,7 +182,12 @@ def build():
     for f, size in ((r"index.php", 6311), (r"api\v1\loans.php", 18402), (r"api\v1\auth.php", 22871),
                     (r"admin\reports.php", 14207), (r"vendor\symfony\http-foundation\Request.php", 77120)):
         web.append((rf"{WEBROOT}\{f}", size, "HUNT_PHP_Request_Parameter_Handler", ("$php", "$g1", "$g2"), None))
-    sweep(T0 + timedelta(hours=4), [(WEB, web), (BY_NAME["SRV-SQL-01"], [])], all_rules, GLOBS["web"])
+    # BLOODALCHEMY on the database server the operator pivoted to (still running at sweep time)
+    sql = [(rf"{BA_DIR}\{name}", size, "BLOODALCHEMY_Known_Files_VaporPanda", (), None, digest)
+           for name, digest, size in BA_FILES]
+    sql.append((rf"{BA_DIR}\svchost.exe", 0, "BLOODALCHEMY_Implant_Project_Path", ("$p",), None, None, "process-memory"))
+    sweep(T0 + timedelta(hours=4), [(WEB, web), (BY_NAME["SRV-SQL-01"], sql)], all_rules,
+          GLOBS["web"] + [r"C:\ProgramData\**", "process-memory: all processes"])
 
 
 def main():

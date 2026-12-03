@@ -32,7 +32,7 @@ from lab_common import *  # noqa: F401,F403
 from lab_common import C2, EXFIL, LURE, NEWS
 from generate import http
 from generate_sidecopy import load_append, SIDE_DOM, SIDE_IP, AK_C2_IP, AK_C2_HOST, CR_C2_IP
-from generate_artex import OPS_HOST, SPRAY_IP, KR_PROXIES, WEBHOOK, WEBHOOK_IP, WEB
+from generate_artex import OPS_HOST, SPRAY_IP, KR_PROXIES, WEBHOOK, WEBHOOK_IP, WEB, BA_C2
 
 HOME_NET = [ipaddress.ip_network("10.10.0.0/16"), ipaddress.ip_network("172.16.10.0/24")]
 HTTP_SERVERS = {WEB["ip"]}
@@ -41,8 +41,8 @@ RULESET = "bsideslab.rules"
 
 # flows touching these addresses are always kept (never sampled away)
 ATTACK_IPS = {C2[1], EXFIL[1], LURE[1], NEWS[1], SIDE_IP, AK_C2_IP, CR_C2_IP,
-              OPS_HOST, SPRAY_IP, WEBHOOK_IP, *KR_PROXIES}
-ATTACK_DOMAINS = {C2[0], EXFIL[0], LURE[0], NEWS[0], SIDE_DOM, AK_C2_HOST, WEBHOOK}
+              OPS_HOST, SPRAY_IP, WEBHOOK_IP, *KR_PROXIES, *(ip for _, ip in BA_C2)}
+ATTACK_DOMAINS = {C2[0], EXFIL[0], LURE[0], NEWS[0], SIDE_DOM, AK_C2_HOST, WEBHOOK, *(d for d, _ in BA_C2)}
 SAMPLE = {"proxy": 0.30, "iis": 0.35, "dns": 0.20}
 
 CLASS = {"trojan-activity": "A Network Trojan was detected",
@@ -84,6 +84,9 @@ def egress(r, proto):
 
 SENSITIVE = re.compile(r"/(\.git/config|\.env|web\.config(\.bak)?|backup/[^/]*\.zip|backup\.zip)$")
 SHELL_RE = re.compile(r"/zzartx\d+\.php", re.I)
+BA_RE = re.compile(r"(^|\.)(nginxmysql\.com|sqlserver-sqlite\.com|ddduuuppp\.com)$", re.I)
+BARE_IP = re.compile(r"^\d{1,3}(\.\d{1,3}){3}(:\d+)?$")
+PAYLOAD_EXT = re.compile(r"\.(exe|dll|bin|scr|ps1)$", re.I)
 
 # sid: (msg, classtype, priority, scenario, mitre, threshold_seconds or None, matcher)
 RULES = {
@@ -143,6 +146,16 @@ RULES = {
               "artex", "T1021.006", 600,
               lambda r: r["proto"] == "tcp" and r["src"] in HTTP_SERVERS and home(r["dst"])
               and r["dport"] in (5985, 5986)),
+    9000113: ("BSIDESLAB ARTEX/VAPOR PANDA DNS lookup of BLOODALCHEMY C2 domain", "trojan-activity", 1,
+              "artex", "T1071.004", None,
+              lambda r: r["proto"] == "dns" and bool(BA_RE.search(r.get("qname") or ""))),
+    9000114: ("BSIDESLAB ARTEX/VAPOR PANDA TLS to BLOODALCHEMY C2 domain", "command-and-control", 1,
+              "artex", "T1071.001", 3600,
+              lambda r: egress(r, "tls") and bool(BA_RE.search(r.get("sni") or ""))),
+    9000115: ("BSIDESLAB POLICY curl downloading an executable or DLL from a bare IP address", "policy-violation", 2,
+              "artex", "T1105", None,
+              lambda r: egress(r, "http") and ua(r).startswith("curl/") and bool(BARE_IP.match(r.get("host") or ""))
+              and bool(PAYLOAD_EXT.search(uri(r)))),
     # generic INFO / SCAN (noisy on purpose)
     9000201: ("BSIDESLAB INFO JavaScript source map requested", "misc-activity", 3,
               "generic", None, None, lambda r: to_web(r) and uri(r).endswith(".js.map")),

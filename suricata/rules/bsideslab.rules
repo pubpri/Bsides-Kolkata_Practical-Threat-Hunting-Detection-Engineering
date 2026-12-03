@@ -14,7 +14,7 @@
 # behind the portal's TLS-terminating WAF, client IP preserved).
 #
 # SID ranges: 9000001-9000099 ClickFix | 9000011-9000019 SideCopy/APT36 |
-#             9000101-9000199 ARTEX    | 9000201-9000299 generic INFO/SCAN
+#             9000101-9000199 ARTEX incl. VAPOR PANDA/BLOODALCHEMY | 9000201-9000299 generic INFO/SCAN
 # Priority 1 = high-fidelity marker, 2 = behavioural, 3 = noisy context.
 # ============================================================================
 
@@ -43,6 +43,10 @@ alert http $EXTERNAL_NET any -> $HTTP_SERVERS any (msg:"BSIDESLAB ARTEX web shel
 alert http $EXTERNAL_NET any -> $HTTP_SERVERS any (msg:"BSIDESLAB ARTEX SSRF probe pointing at an OAST callback domain"; flow:established,to_server; http.uri; content:"oast.me"; nocase; classtype:web-application-attack; priority:2; metadata:scenario artex, mitre_technique T1190; sid:9000110; rev:1;)
 alert tls $HOME_NET any -> $EXTERNAL_NET any (msg:"BSIDESLAB POLICY outbound TLS to request-capture service webhook.site"; flow:established,to_server; tls.sni; content:"webhook.site"; endswith; nocase; classtype:policy-violation; priority:2; metadata:scenario artex, mitre_technique T1567; sid:9000111; rev:1;)
 alert tcp $HTTP_SERVERS any -> $HOME_NET [5985,5986] (msg:"BSIDESLAB ARTEX WinRM from DMZ web tier to internal network"; flow:to_server; flags:S; threshold:type limit, track by_src, count 1, seconds 600; classtype:attempted-admin; priority:1; metadata:scenario artex, mitre_technique T1021.006; sid:9000112; rev:1;)
+
+alert dns $HOME_NET any -> any any (msg:"BSIDESLAB ARTEX/VAPOR PANDA DNS lookup of BLOODALCHEMY C2 domain"; dns.query; pcre:"/(^|\.)(nginxmysql\.com|sqlserver-sqlite\.com|ddduuuppp\.com)$/i"; classtype:trojan-activity; priority:1; reference:url,www.crowdstrike.com/en-us/blog/vapor-panda-uses-artex-to-scale-global-campaign/; metadata:scenario artex, mitre_technique T1071.004; sid:9000113; rev:1;)
+alert tls $HOME_NET any -> $EXTERNAL_NET any (msg:"BSIDESLAB ARTEX/VAPOR PANDA TLS to BLOODALCHEMY C2 domain"; flow:established,to_server; tls.sni; pcre:"/(^|\.)(nginxmysql\.com|sqlserver-sqlite\.com|ddduuuppp\.com)$/i"; threshold:type limit, track by_src, count 1, seconds 3600; classtype:command-and-control; priority:1; reference:url,www.crowdstrike.com/en-us/blog/vapor-panda-uses-artex-to-scale-global-campaign/; metadata:scenario artex, mitre_technique T1071.001; sid:9000114; rev:1;)
+alert http $HOME_NET any -> $EXTERNAL_NET any (msg:"BSIDESLAB POLICY curl downloading an executable or DLL from a bare IP address"; flow:established,to_server; http.user_agent; content:"curl/"; startswith; http.host; pcre:"/^\d{1,3}(\.\d{1,3}){3}(:\d+)?$/"; http.uri; pcre:"/\.(exe|dll|bin|scr|ps1)$/i"; classtype:policy-violation; priority:2; metadata:scenario artex, mitre_technique T1105; sid:9000115; rev:1;)
 
 # ------------------------------------------------- generic INFO / SCAN (noisy)
 alert http any any -> $HTTP_SERVERS any (msg:"BSIDESLAB INFO JavaScript source map requested"; flow:established,to_server; http.uri; content:".js.map"; endswith; classtype:misc-activity; priority:3; sid:9000201; rev:1;)
