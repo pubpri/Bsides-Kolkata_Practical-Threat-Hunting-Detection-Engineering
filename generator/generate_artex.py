@@ -48,8 +48,10 @@ W3WP = r"C:\Windows\System32\inetsrv\w3wp.exe"
 PHPCGI = r"C:\Program Files\PHP\v8.2\php-cgi.exe"
 MYSQLD = r"C:\Program Files\MySQL\MySQL Server 8.0\bin\mysqld.exe"
 MSDEPLOY = r"C:\Program Files\IIS\Microsoft Web Deploy V3\msdeploy.exe"
+MAGICK = r"C:\Program Files\ImageMagick-7.1.1-Q16\magick.exe"
 CURL = r"C:\Windows\System32\curl.exe"
 WSMPROV = r"C:\Windows\System32\wsmprovhost.exe"
+HOSTNAME_EXE = r"C:\Windows\System32\HOSTNAME.EXE"
 WEBROOT = r"C:\inetpub\portal"
 UPLOADS = WEBROOT + r"\uploads"
 
@@ -214,6 +216,16 @@ def portal_noise(day, php):
             200, UA_EDGE, rnd.randint(15000, 22000), user="pmeyer")
         myq(jit(t + timedelta(seconds=20)),
             "SELECT id,region,product,amount,status FROM loan_reports WHERE region='APAC'")
+    for _ in range(rnd.randint(2, 4)):                      # KYC thumbnails: php-cgi -> cmd -> magick
+        t = rand_time(day, 5, 15)
+        img = f"{rnd.getrandbits(40):010x}"
+        src_img, thumb = rf"{UPLOADS}\kyc\{img}.jpg", rf"{UPLOADS}\kyc\thumb_{img}.jpg"
+        c = proc(WEB, EXE["cmd"], f'cmd.exe /c ""{MAGICK}" "{src_img}" -resize 320x320 "{thumb}""',
+                 parent=php, user=None)
+        ev_start(t, c, "false_positive")
+        mg = proc(WEB, MAGICK, f'"{MAGICK}" "{src_img}" -resize 320x320 "{thumb}"', parent=c, user=None)
+        ev_start(jit(t, 0.2), mg, "false_positive")
+        ev_file(jit(t + timedelta(seconds=1)), mg, thumb, rnd.randint(9000, 40000), "false_positive")
 
 
 def server_day(day):
@@ -401,14 +413,15 @@ def build_attack(php_of):
     iis(t, OPS_HOST, "GET", f"/uploads/{SHELL}", f"k={KEY_PARAM}&cmd=whoami", 200,
         rnd.choice(UA_WORKERS), truth=A, hdr_key=True)
     for i, (exe, cmd) in enumerate([("whoami", "whoami /all"),
-                                    ("hostname", "hostname"),
+                                    (HOSTNAME_EXE, "hostname"),
                                     ("tasklist", "tasklist /v"),
                                     ("nltest", "nltest /domain_trusts"),
                                     ("net", 'net group "Domain Admins" /domain'),
                                     ("systeminfo", "systeminfo")]):
-        child = proc(WEB, exe, cmd, parent=proc(WEB, EXE["cmd"], r"cmd.exe /c " + cmd, parent=w3, user=None),
-                     user=None)
-        ev_start(at(124, 6 + i * 4), child, A)
+        # the web shell runs each command through cmd.exe: w3wp -> cmd -> tool
+        wrapper = proc(WEB, EXE["cmd"], r"cmd.exe /c " + cmd, parent=w3, user=None)
+        ev_start(at(124, 5 + i * 4), wrapper, A)
+        ev_start(at(124, 6 + i * 4), proc(WEB, exe, cmd, parent=wrapper, user=None), A)
 
     # --- Phase 6 (B+130): foothold - rogue local account + staging folder ------------
     t = at(130)
